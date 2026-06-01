@@ -7,6 +7,36 @@ import { Comment } from "./comment.model";
 import { Types } from "mongoose";
 import { Post } from "../post/post.model";
 
+const getValidParentCommentId = async (
+  parentCommentId: string,
+  postId: string,
+) => {
+  if (!Types.ObjectId.isValid(parentCommentId)) {
+    throw new ApiError(httpStatus.BAD_REQUEST, "Invalid parentCommentId");
+  }
+
+  const parentComment = await Comment.findOne({
+    _id: parentCommentId,
+    postId,
+  });
+
+  if (!parentComment) {
+    throw new ApiError(
+      httpStatus.NOT_FOUND,
+      "Parent comment not found for this post!"
+    );
+  }
+
+  if (parentComment.parentCommentId) {
+    throw new ApiError(
+      httpStatus.BAD_REQUEST,
+      "Replies can only be added to top-level comments!"
+    );
+  }
+
+  return new Types.ObjectId(parentCommentId);
+};
+
 const createComment = async (
   payload: ICommentPayload,
   token: ITokenPayload
@@ -34,8 +64,9 @@ const createComment = async (
     comment: payload.comment,
   };
   if (payload.parentCommentId) {
-    (commentData as IComment).parentCommentId = new Types.ObjectId(
-      payload.parentCommentId
+    (commentData as IComment).parentCommentId = await getValidParentCommentId(
+      payload.parentCommentId,
+      payload.postId
     );
   }
   const res = await Comment.create(commentData);
